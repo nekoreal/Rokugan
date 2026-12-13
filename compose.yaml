@@ -1,0 +1,13 @@
+services:
+  game:
+    build: .
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - games:/app/instance
+    restart: unless-stopped
+volumes:
+  games: {}
