@@ -324,6 +324,31 @@ class GameRegressions(unittest.TestCase):
         self.assertTrue(state["history"][0]["orders"][0]["feint"])
         self.assertEqual(state["activity"][-1], {"kind":"reveal", "round":1})
 
+    def test_crane_capital_can_send_an_army_to_an_already_attacked_coastal_province(self):
+        state = new_game()
+        game.begin(state)
+        state.update(stage="orders", turn="first", remaining={"first": 3, "second": 0})
+        capital, coast_center, target = "17", "29", "30"
+        for source in (capital, coast_center):
+            state["board"][source]["owner"] = "first"
+        state["board"][target]["owner"] = "second"
+        state["inventories"]["first"]["hand"].extend([
+            {"id": "coast-army", "unit": "Армия", "power": 2},
+            {"id": "capital-army", "unit": "Армия", "power": 3},
+        ])
+
+        game.move(state, "first", {"step": [1, "orders", 3], "to": target,
+                                  "token": "coast-army", "placement": coast_center})
+        options = game.placement_options(state, "first", target)
+        self.assertNotIn(coast_center, options)
+        self.assertIn("Армия", options[capital])
+
+        game.move(state, "first", {"step": [1, "orders", 2], "to": target,
+                                  "token": "capital-army", "placement": capital})
+        game.resolve(state)
+        battle = next(row["battle"] for row in state["history"][-1]["results"] if row["province"] == target)
+        self.assertEqual(battle["attacks"], {"first": 5})
+
     def test_bluff_cannot_use_unavailable_slot_and_fleet_works_on_the_coast(self):
         state = new_game()
         state.update(stage="orders", turn="first", remaining={"first": 2, "second": 2})
