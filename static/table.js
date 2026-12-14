@@ -2007,12 +2007,12 @@ async function createRoom(control) {
 let poll;
 let entering = false;
 let signedIn = false;
-function showLobby(name) {
+function showLobby(name,telegram=false) {
   if (signedIn) return;
   signedIn = true;
   el("guest").hidden = true;
-  const widget = el("telegram-login");
-  if (widget) widget.hidden = true;
+  el("telegram-login").hidden = true;
+  for (const button of document.querySelectorAll(".telegram-logout")) button.hidden = !telegram;
   if (!room) {
     el("status").textContent = "Вы вошли как "+name;
     el("lobby").hidden = false;
@@ -2057,6 +2057,18 @@ el("hand-tokens").addEventListener("click",event=>{
   if (token) (regionalHand ? pickRegionalTarget : playCardOnTarget)(token.dataset.tokenId);
 },true);
 el("create-room").onclick = event=>createRoom(event.currentTarget);
+for (const button of document.querySelectorAll(".telegram-logout")) {
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await request("/logout",{});
+      window.location.reload();
+    } catch (error) {
+      el("error").textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
 el("copy-link").onclick = async () => {
   const input = el("invite-link");
   try {
@@ -2081,29 +2093,40 @@ el("guest").onsubmit = async event => {
   } finally {submit.disabled=false;}
 };
 
-function showTelegramLogin() {
+async function loginWithTelegram(path,body) {
+  await request(path,body);
+  const {name,telegram} = await request("/session");
+  if (!name || !telegram) throw new Error("Браузер не сохранил сессию Telegram.");
+  el("error").textContent = "";
+  showLobby(name,telegram);
+}
+
+function showTelegramLogin(initData) {
   const button = el("telegram-login");
-  if (!button) return false;
+  if (!initData && !button.dataset.botId) return false;
   button.hidden = false;
   if (button.onclick) return true;
-  const finish = async user => {
-    if (!user || signedIn) return;
+  const finish = async (path,body) => {
+    if (!body || signedIn) return;
     button.disabled = true;
     try {
-      await request("/login/widget",user);
-      const {name} = await request("/session");
-      if (!name) throw new Error("Браузер не сохранил сессию Telegram.");
-      el("error").textContent = "";
-      showLobby(name);
+      await loginWithTelegram(path,body);
     } catch (error) {
-      el("error").textContent = error.status===403 ? "Не удалось подтвердить вход через Telegram. Попробуйте войти снова." : error.message;
+      el("error").textContent = error.status!==403 ? error.message
+        : initData ? "Не удалось подтвердить вход. Откройте игру заново из меню бота."
+        : "Не удалось подтвердить вход через Telegram. Попробуйте войти снова.";
     } finally {
       button.disabled = false;
     }
   };
+  if (initData) {
+    button.onclick = ()=>finish("/login",{initData});
+    button.disabled = false;
+    return true;
+  }
   button.onclick = () => {
     el("error").textContent = "";
-    window.Telegram.Login.auth({bot_id:Number(button.dataset.botId),lang:"ru"},finish);
+    window.Telegram.Login.auth({bot_id:Number(button.dataset.botId),lang:"ru"},user=>finish("/login/widget",user));
   };
   const script = document.createElement("script");
   script.src = "https://telegram.org/js/telegram-widget.js?22";
@@ -2124,13 +2147,13 @@ async function enter() {
   if (entering || signedIn) return;
   entering = true;
   try {
-    let {name,telegram,auth_mode:authMode} = await request("/session");
+    const {name,telegram,auth_mode:authMode,signed_out:signedOut} = await request("/session");
     const app = window.Telegram?.WebApp;
     app?.ready();
-    if (authMode!=="guest" && !telegram && app?.initData) {
+    if (authMode!=="guest" && !telegram && !signedOut && app?.initData) {
       try {
-        await request("/login",{initData:app.initData});
-        ({name}=await request("/session"));
+        await loginWithTelegram("/login",{initData:app.initData});
+        return;
       } catch (error) {
         el("error").textContent = error.status===503 ? "Telegram-вход не настроен на сервере."
           : error.status===403 ? "Telegram не подтвердил вход. Откройте игру заново из меню бота."
@@ -2138,9 +2161,9 @@ async function enter() {
       }
     }
     if (name) {
-      showLobby(name);
+      showLobby(name,telegram);
     } else {
-      const widget = authMode!=="guest" && !app?.initData && showTelegramLogin();
+      const widget = authMode!=="guest" && showTelegramLogin(app?.initData);
       if (authMode==="telegram") {
         el("status").textContent = widget ? "Войдите через Telegram, чтобы продолжить."
           : "Для входа откройте игру из меню бота в Telegram.";

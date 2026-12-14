@@ -14,9 +14,7 @@
 <header>Настольная стратегия</header>
 <h1>Игровой стол</h1>
 <p id="status" role="status">Подключение…</p>
-{% if telegram_bot_id %}
 <button id="telegram-login" type="button" data-bot-id="{{ telegram_bot_id }}" disabled hidden>Войти через Telegram</button>
-{% endif %}
 <form id="guest" hidden>
   <label for="guest-name">Ваше имя</label>
   <input id="guest-name" name="name" autocomplete="nickname" required maxlength="40">
@@ -25,6 +23,7 @@
 <div id="lobby" hidden>
   <p>Создайте комнату и отправьте ссылку друзьям.</p>
   <button id="create-room" type="button">Создать комнату</button>
+  <button class="telegram-logout" type="button" hidden>Выйти из аккаунта</button>
 </div>
 <div class="game-layout">
 <section hidden id="board"></section>
@@ -148,6 +147,7 @@
     <p><a href="/">На главную</a></p>
   </section>
   <div id="leave-table"></div>
+  <button class="telegram-logout" type="button" hidden>Выйти из аккаунта</button>
 </dialog>
 <dialog id="history-dialog" aria-labelledby="history-title">
   <div class="screen-header">

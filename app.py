@@ -17,6 +17,7 @@ from sqlalchemy.engine import URL
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=True,
                   SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=16384,
+                  SESSION_REFRESH_EACH_REQUEST=False,
                   PERMANENT_SESSION_LIFETIME=timedelta(days=90))
 token = os.environ.get("BOT_TOKEN")
 bot_username = os.environ.get("BOT_USERNAME", "")
@@ -127,7 +128,17 @@ def login_widget():
 def current_session():
     uid = allowed_uid()
     return jsonify(name=session.get("name") if uid else None,
-                   telegram=bool(uid and not uid.startswith("guest:")), auth_mode=auth_mode)
+                   telegram=bool(uid and not uid.startswith("guest:")), auth_mode=auth_mode,
+                   signed_out=bool(session.get("signed_out")))
+
+
+@app.post("/logout")
+def logout():
+    if not request.is_json:
+        abort(415)
+    session.clear()
+    session["signed_out"] = True
+    return jsonify(ok=True)
 
 
 @app.post("/guest")

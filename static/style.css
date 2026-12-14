@@ -17,6 +17,8 @@ input {font:inherit;border:1px solid #aeb8a9;background:#fffdf6;color:inherit;bo
 #telegram-login:not(:disabled):hover {background:#26483d}
 #telegram-login:focus-visible {outline:2px solid #31594d;outline-offset:3px}
 #telegram-login:disabled {opacity:.65;cursor:default}
+.telegram-logout {border:1px solid #a69273;background:#eee1c8;color:#403127}
+.telegram-logout:hover {background:#e5d4b8}
 .game-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,325px);gap:clamp(12px,2vw,25px)}
 .game-layout #table {grid-column:2}
 .game-layout #table {position:sticky;top:8px;align-self:start;max-height:calc(100dvh - 24px);overflow:auto}
