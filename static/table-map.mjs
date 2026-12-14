@@ -129,6 +129,7 @@ export function createTableMap(state, pick, selected, beforeBoard) {
   const dropTargets = add(root,'g',{'aria-hidden':'true'});
   const cardTargets = add(root,'g',{'aria-label':'Доступные цели карты','role':'group'});
   let spots = [];
+  const provinceSpots = new Map();
   const update = (to, order) => {
     for (const [id,hit] of targets) hit.setAttribute('aria-pressed',String(id===to));
     preview.replaceChildren();
@@ -183,6 +184,7 @@ export function createTableMap(state, pick, selected, beforeBoard) {
     dropTargets.replaceChildren();
     dropTargets.setAttribute("aria-hidden",String(!keyboard));
     spots = [];
+    provinceSpots.clear();
     if (!token) return;
     if (state.ronin?.includes(state.me) && ["Погром","Дипломатия"].includes(token.unit)) {
       return;
@@ -204,7 +206,7 @@ export function createTableMap(state, pick, selected, beforeBoard) {
             const length = Math.hypot(dx,dy) || 1;
             point = [point[0]+22*dx/length,point[1]+22*dy/length];
           }
-          spots.push({to,from,placement,point,bluff:!units.includes(token.unit)});
+          spots.push({to,from,placement,point,bluff:token.unit!=="Блеф" && !units.includes(token.unit)});
         }
       }
     }
@@ -231,15 +233,29 @@ export function createTableMap(state, pick, selected, beforeBoard) {
         };
         circle.onfocus=()=>update(to,{...spot,unit:token.unit,power:token.power});
         if (!firstTarget || (!bluff && firstTarget.bluff)) firstTarget = spot;
+      } else {
+        const [cx,cy] = provincePoint(to);
+        const priority = Number(bluff)*2 + Number(Boolean(from));
+        const distance = Math.hypot(x-cx,y-cy);
+        const previous = provinceSpots.get(to);
+        if (!previous || priority<previous.priority ||
+            (priority===previous.priority && distance<previous.distance)) {
+          provinceSpots.set(to,{spot,priority,distance});
+        }
       }
+    }
+    for (const [id,{spot}] of provinceSpots) {
+      add(dropTargets,'rect',{...provinceBadgeBounds(points.get(id)),'data-drop-province':id,
+        class:'drop-province'+(spot.bluff ? ' drop-bluff' : '')});
     }
     return firstTarget?.element;
   }
   function dropAt(x,y,token) {
     const hit = document.elementFromPoint(x,y);
-    let spot;
+    const provinceTarget = provinceSpots.get(hit?.dataset.dropProvince);
+    let spot = provinceTarget?.spot;
     const matrix = root.getScreenCTM();
-    if (matrix && hit && dropTargets.contains(hit)) {
+    if (!spot && matrix && hit && dropTargets.contains(hit)) {
       const point = new DOMPoint(x,y).matrixTransform(matrix.inverse());
       let closest = Infinity;
       for (const option of spots) {
@@ -250,8 +266,11 @@ export function createTableMap(state, pick, selected, beforeBoard) {
         }
       }
     }
-    dropTargets.querySelector(".drop-active")?.classList.remove("drop-active");
-    if (spot) spot.element.classList.add("drop-active");
+    for (const active of dropTargets.querySelectorAll(".drop-active")) active.classList.remove("drop-active");
+    if (spot) {
+      spot.element.classList.add("drop-active");
+      if (provinceTarget) hit.classList.add("drop-active");
+    }
     update(spot?.to,spot && {...spot,unit:token.unit,power:token.power});
     return spot;
   }

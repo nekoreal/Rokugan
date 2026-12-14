@@ -105,6 +105,9 @@ label {display:block;margin:8px 0} select {margin:4px;padding:7px;max-width:95%}
 .drop-target.drop-bluff {fill:#dba66d88;stroke:#ffedc5;stroke-dasharray:6 4}
 .drop-target.drop-active {stroke:white;stroke-width:6}
 .drop-target:focus-visible {stroke:white;stroke-width:6}
+.drop-province {fill:#96cb9c1f;stroke:#e2ffe4;stroke-width:3}
+.drop-province.drop-bluff {fill:#dba66d22;stroke:#ffedc5;stroke-dasharray:6 4}
+.drop-province.drop-active {fill:#fff0ba44;stroke:#fff4c2;stroke-width:5}
 .drop-symbol {fill:#231d18;text-anchor:middle;font:bold 20px Inter,Arial,sans-serif}
 .order-marker {stroke:#392a21;stroke-width:3}
 .order-art {overflow:hidden;pointer-events:none}
