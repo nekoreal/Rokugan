@@ -1,0 +1,61 @@
+name: Deploy master
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rokugan-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check game and container
+        run: |
+          docker build -t rokugan-ci .
+          docker run --rm -e SECRET_KEY=ci-test -e GAME_DB_PATH=:memory: \
+            rokugan-ci python -m unittest discover -s tests -v
+          docker run --rm -e SECRET_KEY=ci-test -e GAME_DB_PATH=:memory: rokugan-ci \
+            python -c 'from app import app; assert app.test_client().get("/healthz").get_json() == {"ok": True}'
+
+      - name: Deploy over SSH
+        env:
+          SSH_TARGET: ${{ vars.DEPLOY_SSH_TARGET }}
+          SSH_PORT: ${{ vars.DEPLOY_SSH_PORT }}
+          SERVER_DIR: ${{ vars.DEPLOY_DIR }}
+          COMPOSE_PROJECT: ${{ vars.DEPLOY_COMPOSE_PROJECT }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_PORT=${SSH_PORT:-22}
+          [[ $SSH_TARGET =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*@[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
+            { echo "::error::Set DEPLOY_SSH_TARGET to user@host."; exit 1; }
+          [[ $SSH_PORT =~ ^[0-9]{1,5}$ ]] && ((10#$SSH_PORT >= 1 && 10#$SSH_PORT <= 65535)) ||
+            { echo "::error::Invalid SSH port."; exit 1; }
+          [[ $SERVER_DIR =~ ^/[A-Za-z0-9_./-]+$ ]] && [[ $COMPOSE_PROJECT =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
+            { echo "::error::Set DEPLOY_DIR and DEPLOY_COMPOSE_PROJECT."; exit 1; }
+          [[ -n $SSH_KEY && -n $KNOWN_HOSTS ]] ||
+            { echo "::error::Set DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS."; exit 1; }
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -T -p "$SSH_PORT" -i "$ssh_dir/key" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" "$SSH_TARGET" \
+            "bash -s -- '$SERVER_DIR' '$COMPOSE_PROJECT' '$GITHUB_SHA'" < deploy/production.sh

@@ -6,8 +6,22 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     ports:
       - "127.0.0.1:8000:8000"
+    networks:
+      default:
+        aliases:
+          - rokugan-crossdaun-game
     volumes:
       - games:/app/instance
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 8
+      start_period: 10s
     restart: unless-stopped
 volumes:
   games: {}
+networks:
+  default:
+    name: ${RAKUGAN_NETWORK_NAME:-${COMPOSE_PROJECT_NAME}_default}
+    external: ${RAKUGAN_NETWORK_EXTERNAL:-false}
