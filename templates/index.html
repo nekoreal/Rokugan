@@ -14,8 +14,8 @@
 <header>Настольная стратегия</header>
 <h1>Игровой стол</h1>
 <p id="status" role="status">Подключение…</p>
-{% if telegram_bot %}
-<div id="telegram-login" data-bot="{{ telegram_bot }}" hidden></div>
+{% if telegram_bot_id %}
+<button id="telegram-login" type="button" data-bot-id="{{ telegram_bot_id }}" disabled hidden>Войти через Telegram</button>
 {% endif %}
 <form id="guest" hidden>
   <label for="guest-name">Ваше имя</label>

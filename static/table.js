@@ -2082,11 +2082,13 @@ el("guest").onsubmit = async event => {
 };
 
 function showTelegramLogin() {
-  const widget = el("telegram-login");
-  if (!widget) return false;
-  widget.hidden = false;
-  if (widget.childElementCount) return true;
-  window.rokuganTelegramLogin = async user => {
+  const button = el("telegram-login");
+  if (!button) return false;
+  button.hidden = false;
+  if (button.onclick) return true;
+  const finish = async user => {
+    if (!user || signedIn) return;
+    button.disabled = true;
     try {
       await request("/login/widget",user);
       const {name} = await request("/session");
@@ -2095,19 +2097,26 @@ function showTelegramLogin() {
       showLobby(name);
     } catch (error) {
       el("error").textContent = error.status===403 ? "Не удалось подтвердить вход через Telegram. Попробуйте войти снова." : error.message;
+    } finally {
+      button.disabled = false;
     }
+  };
+  button.onclick = () => {
+    el("error").textContent = "";
+    window.Telegram.Login.auth({bot_id:Number(button.dataset.botId),lang:"ru"},finish);
   };
   const script = document.createElement("script");
   script.src = "https://telegram.org/js/telegram-widget.js?22";
   script.async = true;
-  script.dataset.telegramLogin = widget.dataset.bot;
-  script.dataset.size = "large";
-  script.dataset.lang = "ru";
-  script.dataset.onauth = "rokuganTelegramLogin(user)";
-  script.addEventListener("error",()=>{
+  const loadFailed = ()=>{
     el("error").textContent = "Не удалось загрузить кнопку входа. Игру также можно открыть из меню бота в Telegram.";
-  });
-  widget.append(script);
+  };
+  script.onload = ()=>{
+    if (window.Telegram?.Login?.auth) button.disabled = false;
+    else loadFailed();
+  };
+  script.onerror = loadFailed;
+  document.head.append(script);
   return true;
 }
 

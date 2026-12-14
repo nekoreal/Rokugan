@@ -46,7 +46,8 @@ def allowed_uid():
 
 @app.get("/")
 def index():
-    return render_template("index.html", telegram_bot=bot_username if token and auth_mode != "guest" else "")
+    bot_id = token.partition(":")[0] if token and bot_username and auth_mode != "guest" else ""
+    return render_template("index.html", telegram_bot_id=bot_id if bot_id.isdecimal() else "")
 
 
 @app.get("/healthz")
