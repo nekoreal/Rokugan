@@ -6,7 +6,7 @@
 <title>Игровой стол</title>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/final-scoring.css">
-<script id="telegram-sdk" async src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <script type="module" src="/static/table.js"></script>
 </head>
 <body>
@@ -34,6 +34,15 @@
     <span id="turn-stage"></span>
     <strong id="turn-player"></strong>
     <small id="turn-detail"></small>
+  </div>
+  <div id="room-seating" hidden>
+    <h2>Выберите клан</h2>
+    <ul id="clan-seats" aria-label="Кланы"></ul>
+    <div class="spectators">
+      <h2>Наблюдатели</h2>
+      <ul id="spectators"></ul>
+      <p id="spectators-empty">Пока никого</p>
+    </div>
   </div>
   <ul id="players" aria-label="Участники"></ul>
   <div id="actions"></div>
@@ -71,7 +80,7 @@
     <h2 id="hand-cards-title">Мои карты</h2>
     <div class="hand-items" id="hand-cards"></div>
   </div>
-  <div class="hand-group" role="group" aria-labelledby="hand-tokens-title">
+  <div id="token-table" class="hand-group" role="group" aria-labelledby="hand-tokens-title">
     <h2 id="hand-tokens-title">Мои жетоны</h2>
     <div class="hand-items" id="hand-tokens"></div>
   </div>
@@ -145,6 +154,14 @@
   <p id="history-empty" hidden>Действий пока нет.</p>
   <ol id="activity-history" reversed></ol>
   <div id="round-history"></div>
+</dialog>
+<dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-detail"></p>
+  <form method="dialog" class="dialog-actions">
+    <button class="confirm-cancel" value="cancel" autofocus>Отмена</button>
+    <button class="confirm-accept" value="accept"></button>
+  </form>
 </dialog>
 <p role="alert" id="error"></p>
 </main>

@@ -86,6 +86,7 @@ function renderBoard(s, beforeBoard) {
     mapView = createTableMap(s,id=>{
       inspectedProvince = id;
       mapView.update(id,null);
+      if (canClaimProvince(current,id)) refresh("move",{to:id});
     },inspectedProvince,displayedBoard);
     for (const snapshot of pendingOrderRemovals.values()) {
       if (snapshot.round===s.round || snapshot.beforeRound) mapView.showPendingOrder(snapshot);
@@ -126,7 +127,7 @@ function renderBoard(s, beforeBoard) {
   }
   if (s.me === s.turn && s.stage === "upkeep") {
     button("Пропустить карты регионов","move",{upkeep_pass:true});
-  } else if (!mapView && s.me === s.turn && ["setup","orders"].includes(s.stage)) {
+  } else if (!mapView && s.me === s.turn && s.stage==="orders") {
     renderTurn(s,provinces);
   }
 }
@@ -577,7 +578,7 @@ function renderTurnIndicator(s) {
   const remaining = s.remaining?.[s.turn];
   const detail = {
     goals:"Осталось выбрать цель",
-    setup:"Провинций осталось занять: "+remaining,
+    setup:(own ? "Нажмите на свободную провинцию. " : "")+"Осталось занять: "+remaining,
     dragon_draw:own ? "Нажмите на жетон, чтобы вернуть его в запас. Блеф остаётся в руке."
       : "Дракон выбирает жетон для возврата в запас",
     upkeep:own ? "Сыграйте карту региона или пропустите" : "Розыгрыш карты или пропуск",
@@ -1468,14 +1469,15 @@ function tokenLabel(token) {
 
 function enableTokenDrag(control,token,view) {
   const discard = el("discard-target");
-  const placingControl = token.id==="setup";
   let start;
   let ghost;
-  const place = spot=>{
-    if (spot.bluff && !confirm("Жетон здесь не сработает. Поставить его для блефа?")) return;
-    refresh("move",{
+  const place = async spot=>{
+    const body = tableRequest("move",{
       token:token.id,to:spot.to,placement:spot.placement,bless_order:spot.bless_order,as_bluff:spot.bluff,
     });
+    if (spot.bluff && !await confirmAction("Поставить жетон для блефа?",
+      "Противники увидят закрытый приказ. При раскрытии жетон уйдёт с поля до сражений.", "Поставить")) return;
+    refresh("move",undefined,body);
   };
   const clear = () => {
     start = undefined;
@@ -1506,7 +1508,7 @@ function enableTokenDrag(control,token,view) {
       ghost.append(...tokenFace(token));
       document.body.append(ghost);
       control.classList.add("token-dragging");
-      discard.hidden = placingControl;
+      discard.hidden = false;
       view.showDropTargets(token);
       cancelTokenDrag = clear;
     }
@@ -1568,9 +1570,9 @@ function renderHand(s) {
     };
     return item;
   });
-  const canAct = s.turn===s.me && ["setup","orders"].includes(s.stage) && !s.campaign?.pending_card;
+  const canAct = s.turn===s.me && s.stage==="orders" && !s.campaign?.pending_card;
   const returningToken = s.turn===s.me && s.stage==="dragon_draw";
-  const hand = s.stage==="setup" && mapView ? [{id:"setup",unit:"Контроль"}] : s.hand || [];
+  const hand = s.stage==="setup" ? [] : s.hand || [];
   const deal = document.documentElement.dataset.demoDeal!=="off" &&
     !roundReplay && dealtRound!==s.round && hand.length>0 &&
     ["dragon_draw","upkeep","orders"].includes(s.stage);
@@ -1605,14 +1607,26 @@ function renderHand(s) {
   }
   el("hand-cards").replaceChildren(...cardInteractors);
   el("hand-tokens").replaceChildren(...tokenInteractors);
+  el("token-table").hidden = !tokenInteractors.length;
   if (deal) animateHand(s,hand).catch(error=>{ el("error").textContent=error.message; });
+}
+
+function canClaimProvince(s,id) {
+  const province = s?.board[id];
+  return s?.phase==="playing" && s.stage==="setup" && s.turn===s.me &&
+    s.players[s.me]?.active && province && !province.owner && !province.desert;
 }
 
 function renderLegacyBoard(s,panel) {
   const grid = document.createElement("div");
   grid.className = "grid";
   for (const [id,p] of Object.entries(s.board)) {
-    const tile = document.createElement("div");
+    const available = canClaimProvince(s,id);
+    const tile = document.createElement(available ? "button" : "div");
+    if (available) {
+      tile.type = "button";
+      tile.onclick = ()=>refresh("move",{to:id});
+    }
     tile.style.gridColumn = String(Number(id)%4+1);
     tile.style.gridRow = String(Math.floor(Number(id)/4)+1);
     const name = (Number(id)+1) + " · " + p.region;
@@ -1627,19 +1641,14 @@ function renderLegacyBoard(s,panel) {
 
 function renderTurn(s,provinces) {
   const ronin = s.ronin?.includes(s.me);
-  const placing = s.stage==="orders";
   let placement;
   let blessing;
   let submit;
   const hint = help("");
   hint.setAttribute("role","status");
-  if (s.stage==="setup") {
-    hint.textContent="Пустынные земли доступны после стартовой расстановки.";
-    hint.classList.add("unavailable");
-  }
   const refreshPreview = (preferEffective = false) => {
     const to = choices.to;
-    if (!to || s.stage==="setup") {
+    if (!to) {
       if (submit) submit.disabled=!to;
       return;
     }
@@ -1680,27 +1689,24 @@ function renderTurn(s,provinces) {
     submit.textContent = skipping ? "Пропустить ход" : bluff ? "Поставить для блефа" : "Подтвердить приказ";
     submit.onclick = () => refresh("move",{as_bluff:bluff});
   };
-  const choicesOnMap = provinces.filter(([id]) =>
-    s.stage==="setup" ? !s.board[id].owner && !s.board[id].desert : !s.board[id].special);
+  const choicesOnMap = provinces.filter(([id]) => !s.board[id].special);
   select("to","Целевая провинция",choicesOnMap,()=>refreshPreview(true));
-  if (placing) {
-    if (s.hand) {
-      const tokens=s.hand.map(t=>[t.id,t.unit+(t.power?" · "+t.power:"")]);
-      if (ronin) tokens.push(["skip","Пропустить оставшиеся ходы"]);
-      const input = select("token","Жетон из руки",tokens,()=>refreshPreview(true));
-      selectOrderToken = id=>{
-        input.value = id;
-        input.onchange();
-      };
-    } else {
-      select("unit","Жетон из вашей руки",(ronin?[...s.units,"Пропуск"]:s.units).map(u=>[u,u]),()=>refreshPreview(true));
-      select("power","Сила боевого жетона",Array.from("123456",n=>[n,n]));
-    }
-    placement=select("placement","Куда положить жетон",[],refreshPreview);
-    blessing=select("bless_order","Какой приказ усилить",[],refreshPreview);
+  if (s.hand) {
+    const tokens=s.hand.map(t=>[t.id,t.unit+(t.power?" · "+t.power:"")]);
+    if (ronin) tokens.push(["skip","Пропустить оставшиеся ходы"]);
+    const input = select("token","Жетон из руки",tokens,()=>refreshPreview(true));
+    selectOrderToken = id=>{
+      input.value = id;
+      input.onchange();
+    };
+  } else {
+    select("unit","Жетон из вашей руки",(ronin?[...s.units,"Пропуск"]:s.units).map(u=>[u,u]),()=>refreshPreview(true));
+    select("power","Сила боевого жетона",Array.from("123456",n=>[n,n]));
   }
-  submit=button(s.stage==="setup" ? "Занять провинцию" : "Подтвердить приказ","move");
-  if (s.stage==="orders" && s.hand) button("Сбросить жетон","move",{discard:true});
+  placement=select("placement","Куда положить жетон",[],refreshPreview);
+  blessing=select("bless_order","Какой приказ усилить",[],refreshPreview);
+  submit=button("Подтвердить приказ","move");
+  if (s.hand) button("Сбросить жетон","move",{discard:true});
   syncOrderPreview = refreshPreview;
   refreshPreview();
 }
@@ -1717,17 +1723,37 @@ async function request(path, body) {
   return response.json();
 }
 
+function confirmAction(title,detail,label,tone="") {
+  const dialog = el("confirm-action");
+  if (dialog.open) return Promise.resolve(false);
+  el("confirm-title").textContent = title;
+  el("confirm-detail").textContent = detail;
+  dialog.querySelector(".confirm-accept").textContent = label;
+  dialog.dataset.tone = tone;
+  dialog.returnValue = "";
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>resolve(dialog.returnValue==="accept"),{once:true});
+    dialog.showModal();
+  });
+}
+
 function button(label, action, extra, parent=el("actions")) {
   const node = document.createElement("button");
   node.textContent = label;
-  node.onclick = () => {
+  node.onclick = async () => {
     if (action === "create") {
       createRoom(node);
       return;
     }
-    if (action !== "leave" || confirm(current.phase === "playing"
-      ? "Выйти из партии? Ваше место будет освобождено до конца игры."
-      : "Освободить место за столом?")) refresh(action,extra);
+    if (action==="leave") {
+      const phase = current.phase;
+      const playing = phase==="playing";
+      const accepted = await confirmAction(playing ? "Выйти из партии?" : "Освободить место за столом?",
+        playing ? "Ваше место будет освобождено до конца игры." : "Вы сможете выбрать свободный клан или наблюдать за столом.",
+        playing ? "Выйти из партии" : "Освободить место",playing ? "danger" : "");
+      if (!accepted || current.phase!==phase) return;
+    }
+    refresh(action,extra);
   };
   parent.append(node);
   return node;
@@ -1742,9 +1768,66 @@ function tableRequest(action, extra) {
     orders_revision:current?.orders_revision ?? 0, action, room, step, ...extra};
 }
 
+function playerAvatar(player) {
+  const avatar = document.createElement("span");
+  avatar.className = "player-avatar";
+  avatar.setAttribute("aria-hidden","true");
+  avatar.textContent = playerInitial(player.name);
+  if (player.clan) avatar.style.setProperty("--clan-color",clanColors.get(player.clan));
+  if (player.avatar) {
+    const photo = document.createElement("img");
+    photo.alt = "";
+    photo.referrerPolicy = "no-referrer";
+    photo.addEventListener("error",()=>photo.remove(),{once:true});
+    photo.src = player.avatar;
+    avatar.append(photo);
+  }
+  return avatar;
+}
+
+function renderSeating(s,active) {
+  const occupied = new Map(Object.entries(s.players).filter(([,player])=>player.active)
+    .map(([id,player])=>[player.clan,{...player,id}]));
+  const canJoin = active.length < 5 || s.players[s.me]?.active;
+  const seats = s.clans.map(clan=>{
+    const player = occupied.get(clan);
+    const own = player?.id===s.me;
+    const seat = document.createElement("li");
+    const claim = document.createElement("button");
+    claim.type = "button";
+    claim.className = "clan-seat";
+    claim.style.setProperty("--clan-color",clanColors.get(clan));
+    claim.disabled = Boolean(player || !canJoin);
+    claim.classList.toggle("own-seat",own);
+    claim.setAttribute("aria-label",player ? `${clan} · ${player.name}` : `Выбрать клан ${clan}`);
+    const emblem = svg(claim,"svg",{viewBox:"-35 -35 70 70","aria-hidden":"true"});
+    svg(emblem,"path",{d:clanEmblems.get(clan),"fill-rule":"evenodd"});
+    const name = document.createElement("span");
+    name.textContent = clan;
+    claim.append(name);
+    claim.onclick = ()=>refresh("join",{clan});
+    seat.append(claim);
+    if (player) {
+      const owner = document.createElement("span");
+      owner.className = "seat-owner";
+      owner.append(playerAvatar(player),player.name+(own ? " · вы" : ""));
+      seat.append(owner);
+    }
+    return seat;
+  });
+  el("clan-seats").replaceChildren(...seats);
+  const spectators = Object.entries(s.spectators || {}).map(([id,player])=>{
+    const row = document.createElement("li");
+    row.append(playerAvatar(player),player.name+(id===s.me ? " · вы" : ""));
+    return row;
+  });
+  el("spectators").replaceChildren(...spectators);
+  el("spectators-empty").hidden = Boolean(spectators.length);
+}
+
 function renderPlayers(s) {
   const rows = Object.entries(s.players).map(([id,p])=>({
-    id,name:p.name, clan:p.clan, own:id===s.me, turn:s.phase==="playing" && id===s.turn,
+    id,name:p.name, avatar:p.avatar, clan:p.clan, own:id===s.me, turn:s.phase==="playing" && id===s.turn,
     first:s.phase==="playing" && ["upkeep","orders"].includes(s.stage) && id===s.first,
     hand:s.phase==="playing" && s.campaign?.public_hands?.[id],
     status:p.active ? s.now-p.seen>15 ? "Нет связи" : "На связи" : "Покинул партию",
@@ -1756,14 +1839,9 @@ function renderPlayers(s) {
     const row = document.createElement("li");
     row.dataset.player = player.id;
     if (player.turn) row.setAttribute("aria-current","true");
-    const avatar = document.createElement("span");
-    avatar.className = "player-avatar";
-    avatar.setAttribute("aria-hidden","true");
-    avatar.textContent = playerInitial(player.name);
-    avatar.style.setProperty("--clan-color",clanColors.get(player.clan));
     const portrait = document.createElement("span");
     portrait.className = "player-portrait";
-    portrait.append(avatar);
+    portrait.append(playerAvatar(player));
     if (player.first) {
       const initiative = document.createElement("span");
       initiative.className = "first-player-badge";
@@ -1836,7 +1914,10 @@ async function refresh(action = "view", extra, body = tableRequest(action,extra)
     const status = phases[s.phase] + " · " + (seated ? "Вы за столом" : "Вы наблюдаете");
     if (el("status").textContent!==status) el("status").textContent = status;
     renderTurnIndicator(s);
-    renderPlayers(s);
+    const waiting = s.phase==="waiting";
+    el("room-seating").hidden = !waiting;
+    el("players").hidden = waiting;
+    if (!waiting) renderPlayers(s);
     const events = updateRecentActivity(s);
     const {now,players,...game} = s;
     const nextKey = JSON.stringify([game,Object.entries(players).map(([id,{seen,...player}])=>[id,player])]);
@@ -1846,10 +1927,7 @@ async function refresh(action = "view", extra, body = tableRequest(action,extra)
     cancelTokenDrag?.();
     if (el("clan-screen").open && !el("clans-content").hidden) updateClanScreen(s);
     el("actions").replaceChildren();
-    if (s.phase === "waiting" && !seated && active.length < 5) {
-      select("clan","Свободный клан",s.clans.filter(c => !active.some(p => p.clan === c)).map(c => [c,c]));
-      button("Занять место", "join");
-    }
+    if (waiting) renderSeating(s,active);
     if (!roundReplay && !pendingRoundReplay) {
       const settled = s.history?.length>(previous?.history?.length ?? 0) && previous ? s.history.at(-1) : null;
       const before = settled?.orders.length ? previous.board :
@@ -1876,6 +1954,7 @@ async function refresh(action = "view", extra, body = tableRequest(action,extra)
     playCardAnimations().catch(error=>{ el("error").textContent = error.message; });
     if (el("card-dialog").open) updateCardDialog(s);
     if (s.phase === "waiting" && active.length >= 2 && s.host === s.me) button("Начать", "start");
+    if (waiting && seated) button("Стать наблюдателем","leave");
     const leave = el("leave-table");
     leave.replaceChildren();
     if (seated) button("Покинуть стол","leave",undefined,leave);
@@ -2004,15 +2083,17 @@ async function enter() {
   if (entering || signedIn) return;
   entering = true;
   try {
-    let {name} = await request("/session");
+    let {name,telegram} = await request("/session");
     const app = window.Telegram?.WebApp;
-    if (!name && app?.initData) {
-      app.ready();
+    app?.ready();
+    if (!telegram && app?.initData) {
       try {
         await request("/login",{initData:app.initData});
         ({name}=await request("/session"));
-      } catch {
-        el("status").textContent = "Войдите под именем, чтобы продолжить.";
+      } catch (error) {
+        el("error").textContent = error.status===503 ? "Telegram-вход не настроен на сервере."
+          : error.status===403 ? "Telegram не подтвердил вход. Откройте игру заново из меню бота."
+          : "Не удалось выполнить вход через Telegram.";
       }
     }
     if (name) {
@@ -2026,5 +2107,4 @@ async function enter() {
     el("error").textContent = e.message;
   } finally { entering = false; }
 }
-el("telegram-sdk").addEventListener("load",()=>{if (window.Telegram?.WebApp?.initData) enter();});
 enter();

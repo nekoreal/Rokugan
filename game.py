@@ -675,7 +675,7 @@ def discard_piles(s, viewer):
 
 def view(s, uid):
     public = {key: value for key, value in s.items()
-              if key not in ("inventories", "campaign", "manual_discards", "scorpion_scout")}
+              if key not in ("inventories", "campaign", "manual_discards", "scorpion_scout", "spectators")}
     if "board" in s:
         public["board"] = public_board(s)
     loadout_version = TOKEN_LOADOUT_VERSION if not s.get("stage") else s.get("clan_tokens", 0)

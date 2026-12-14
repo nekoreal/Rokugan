@@ -60,17 +60,21 @@ def login():
             abort(403)
         user = json.loads(data["user"])
         uid, name = str(int(user["id"])), str(user["first_name"])[:80]
+        avatar = user.get("photo_url")
     except (ValueError, KeyError, TypeError, AttributeError):
         abort(403)
     session.clear()
     session.permanent = True
     session.update(uid=uid, name=name)
+    if isinstance(avatar, str) and avatar.startswith("https://") and len(avatar) <= 512:
+        session["avatar"] = avatar
     return jsonify(ok=True)
 
 
 @app.get("/session")
 def current_session():
-    return jsonify(name=session.get("name"))
+    uid = session.get("uid")
+    return jsonify(name=session.get("name"), telegram=bool(uid and not uid.startswith("guest:")))
 
 
 @app.post("/guest")
@@ -123,13 +127,14 @@ def table():
         action = data.get("action", "view")
         active = [key for key, value in players.items() if value["active"]]
         error = None
-        if action == "join" and state["phase"] == "waiting" and not seat and len(active) < 5:
-            used = {p.get("clan") for p in players.values()}
+        if action == "join" and state["phase"] == "waiting" and (seat or len(active) < 5):
+            used = {p.get("clan") for key, p in players.items() if key != uid}
             clan = data.get("clan")
             if clan not in game.CLANS or clan in used:
                 error = "Выберите свободный клан."
             else:
-                players[uid] = {"name": session["name"], "clan": clan, "active": True, "seen": now}
+                players[uid] = {"name": session["name"], "avatar": session.get("avatar"),
+                                "clan": clan, "active": True, "seen": now}
         elif action == "leave" and uid in active:
             if state["phase"] == "waiting":
                 del players[uid]
@@ -173,9 +178,25 @@ def table():
             heartbeat = True
         else:
             heartbeat = False
+        spectators = state.get("spectators", {})
+        present = {key: spectator for key, spectator in spectators.items() if now - spectator["seen"] <= 15}
+        if state["phase"] == "waiting" and not seat:
+            spectator = present.get(uid, {})
+            if now - spectator.get("seen", 0) >= 5:
+                present[uid] = {"name": session["name"], "avatar": session.get("avatar"), "seen": now}
+        else:
+            present.pop(uid, None)
+            if state["phase"] != "waiting":
+                present.clear()
+        if present != spectators:
+            state["spectators"] = present
+            heartbeat = True
         if action != "view" or heartbeat or labels_changed:
             conn.execute(rooms.update().where(rooms.c.id == room).values(state=state))
-    return jsonify(**game.view(state, uid), room=code, me=uid, now=now, clans=game.CLANS, units=game.UNITS)
+    spectator_list = {key: {"name": spectator["name"], "avatar": spectator.get("avatar")}
+                      for key, spectator in present.items()}
+    return jsonify(**game.view(state, uid), room=code, me=uid, now=now, clans=game.CLANS,
+                   units=game.UNITS, spectators=spectator_list)
 
 
 @app.after_request

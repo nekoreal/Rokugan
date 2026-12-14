@@ -79,6 +79,7 @@ export function createTableMap(state, pick, selected, beforeBoard) {
   drawMapTerrain(root);
   const labels = add(root,'g',{'aria-hidden':'true','pointer-events':'none'});
   const tokens = add(root,'g',{'aria-hidden':'true','pointer-events':'none'});
+  const claimAreas = add(root,'g',{'aria-hidden':'true'});
   const hits = add(root,'g',{});
   const targets = new Map();
   const badges = new Map();
@@ -98,7 +99,15 @@ export function createTableMap(state, pick, selected, beforeBoard) {
     hit.firstElementChild.textContent=summary;
   }
   for (const id of Object.keys(state.board)) {
-    const hit = add(hits,'rect',{...provinceBadgeBounds(points.get(id)),class:'map-hit',role:'button',tabindex:0});
+    const province = state.board[id];
+    const claimable = state.stage==='setup' && state.turn===state.me && !province.owner && !province.desert;
+    if (claimable && orderAreas[id]) {
+      const [x,y,width,height] = orderAreas[id];
+      const area = add(claimAreas,'rect',{x:x-width/2,y:y-height/2,width,height,class:'claim-area'});
+      area.onclick = ()=>pick(id);
+    }
+    const hit = add(hits,'rect',{...provinceBadgeBounds(points.get(id)),class:claimable ? 'map-hit claimable' : 'map-hit',
+      role:'button',tabindex:0});
     hit.onclick=()=>pick(id);
     hit.onkeydown=event=>{
       if (event.key==='Enter'||event.key===' ') {event.preventDefault();pick(id);}
@@ -175,12 +184,7 @@ export function createTableMap(state, pick, selected, beforeBoard) {
     dropTargets.setAttribute("aria-hidden",String(!keyboard));
     spots = [];
     if (!token) return;
-    if (token.id==="setup") {
-      for (const [to,p] of Object.entries(state.board)) {
-        const {x,y} = points.get(to);
-        if (!p.owner && !p.desert) spots.push({to,point:[x,y],bluff:false});
-      }
-    } else if (state.ronin?.includes(state.me) && ["Погром","Дипломатия"].includes(token.unit)) {
+    if (state.ronin?.includes(state.me) && ["Погром","Дипломатия"].includes(token.unit)) {
       return;
     } else if (token.unit==="Благословение") {
       state.orders.forEach((order,index)=>{

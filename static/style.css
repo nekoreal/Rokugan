@@ -14,6 +14,26 @@ input {font:inherit;border:1px solid #aeb8a9;background:#fffdf6;color:inherit;bo
 .game-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,325px);gap:clamp(12px,2vw,25px)}
 .game-layout #table {grid-column:2}
 .game-layout #table {position:sticky;top:8px;align-self:start;max-height:calc(100dvh - 24px);overflow:auto}
+.game-layout:has(#room-seating:not([hidden])) {display:block}
+.game-layout #table:has(#room-seating:not([hidden])) {position:static;max-height:none;overflow:visible}
+#room-seating h2 {margin:0 0 8px;font-size:1.55rem}
+#clan-seats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));
+  gap:10px;max-width:980px;margin:0;padding:0;list-style:none}
+#clan-seats li {min-width:0;padding:0;text-align:center;border:0}
+.clan-seat {display:grid;justify-items:center;gap:6px;width:100%;margin:0;padding:12px 4px 8px;
+  border:1px solid #c8b497;border-top:4px solid var(--clan-color);border-radius:8px;
+  background:#f4e8d1;color:#3e3027;font:600 .94rem/1.2 Georgia,serif}
+.clan-seat:not(:disabled):hover,.clan-seat:focus-visible {background:#fff8e7;outline:2px solid #31594d}
+.clan-seat:disabled {cursor:default}
+.clan-seat.own-seat {background:#e2eee3;border-color:#78998b}
+.clan-seat svg {width:clamp(38px,9vw,54px);height:auto;fill:var(--clan-color);stroke:#432f25;stroke-width:1.4}
+.seat-owner,#spectators li {display:flex;align-items:center;gap:6px;min-width:0;font-size:.81rem;overflow-wrap:anywhere}
+.seat-owner {justify-content:center;flex-wrap:wrap;margin-top:8px}
+.seat-owner .player-avatar,#spectators .player-avatar {width:1.8rem;height:1.8rem;font-size:.78rem}
+.spectators {margin:18px 0 10px;padding-top:12px;border-top:1px solid #c8c0ab}
+#spectators {display:flex;flex-wrap:wrap;gap:8px 18px;list-style:none;margin:0;padding:0}
+#spectators li {border:0;padding:0}
+#spectators-empty {margin:0;color:#62523f;font-size:.85rem}
 main:has(#game-hand:not([hidden])) {padding-bottom:10rem}
 main:has(#game-hand:not([hidden])) #table {max-height:calc(100dvh - 9rem)}
 .game-layout #board {grid-column:1}
@@ -43,6 +63,8 @@ main:has(#game-hand:not([hidden])) #table {max-height:calc(100dvh - 9rem)}
 #players li[aria-current="true"] .player-info strong {color:#31594d}
 .player-portrait {position:relative;flex:none}
 .player-avatar {display:grid;place-items:center;flex:none;width:3.25rem;height:3.25rem;border:2px solid #fff5df;border-radius:50%;background:var(--clan-color,#d7ccaf);color:#182321;box-shadow:0 0 0 1px #6d5943;font-size:1.2rem;font-weight:bold}
+.player-avatar {position:relative;overflow:hidden}
+.player-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .first-player-badge {position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);display:grid;place-items:center;
   width:1.12rem;height:1.12rem;border-radius:4px;border:1px solid #fff3cc;background:#573729;color:#fff4d2;
   font-size:.72rem;font-weight:700;line-height:1}
@@ -62,6 +84,9 @@ label {display:block;margin:8px 0} select {margin:4px;padding:7px;max-width:95%}
 .map-frame.panning,.map-frame.panning .map-hit {cursor:grabbing}
 .map-hit {fill:transparent;stroke:transparent;stroke-width:5;cursor:pointer}
 .map-hit:hover,.map-hit:focus-visible,.map-hit[aria-pressed=true] {stroke:#fff4c2}
+.map-hit.claimable {stroke:#ffdd91;stroke-width:3}
+.map-hit.claimable:hover,.map-hit.claimable:focus-visible {fill:#fff4c224;stroke:#fff4c2;stroke-width:5}
+.claim-area {fill:transparent;cursor:pointer}
 .card-map-target {fill:#90e0fb22;stroke:#e6fbff;stroke-width:3;vector-effect:non-scaling-stroke;
   filter:drop-shadow(0 0 3px #003954);cursor:pointer}
 .card-map-target:hover,.card-map-target:focus-visible {fill:#90e0fb55;stroke:#fff;stroke-width:4;outline:none}
@@ -93,12 +118,22 @@ dialog::backdrop {background:#132722aa}
 #card-status:empty {display:none}
 .dialog-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .dialog-actions button {margin:0}
+#confirm-action {width:min(27rem,calc(100% - 24px));padding:20px 22px 18px;border-top-width:5px;
+  background:#faf0dc;box-shadow:0 12px 40px #201c1566}
+#confirm-title {margin:0;font-size:1.55rem;line-height:1.2}
+#confirm-detail {margin:9px 0 18px;color:#62523f}
+#confirm-action .confirm-cancel {border:1px solid #a69273;background:#eee1c8;color:#403127}
+#confirm-action[data-tone="danger"] .confirm-accept {background:#803f34}
+#confirm-action button:focus-visible {outline:2px solid #31594d;outline-offset:3px}
 #game-hand {position:fixed;z-index:5;inset:auto 8px max(8px,env(safe-area-inset-bottom)) 8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px;pointer-events:none}
 .hand-group {min-width:0}
 .hand-group h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .hand-items {display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;overflow:auto;padding:2px;pointer-events:auto;font-size:.8rem}
 .hand-items button {flex:none;margin:0;min-height:34px;padding:3px 8px}
-.hand-group:nth-child(2) {grid-column:2;grid-row:1;justify-self:end;align-self:end}
+#token-table {grid-column:2;grid-row:1;justify-self:end;align-self:end;width:max-content;max-width:100%;
+  padding:6px 7px 8px;border:1px solid #654331;border-radius:9px;
+  background:linear-gradient(180deg,#9d7553,#795037);box-shadow:inset 0 0 0 2px #c79b6d,0 4px 0 #533524,0 7px 10px #20160f66}
+#token-table .hand-items {padding:3px;scrollbar-color:#d6ab78 #795037}
 .hand-items:empty {display:none}
 .hand-items .hand-card {width:80px;padding:0;background:none;color:#36251e;text-align:center}
 .card-face {position:relative;display:grid;justify-items:center;gap:2px;width:100%;padding:4px;
@@ -354,6 +389,7 @@ body[data-card-target="card_placement"] #game-hand,body[data-card-target="list"]
 @media(max-width:560px) {
   #game-hand {grid-template-columns:minmax(0,1fr) minmax(0,min(236px,72vw));gap:4px}
   .hand-items {gap:3px}
+  #token-table {padding:3px 4px 5px}
   .hand-items .hand-card {width:72px}
   .hand-items .hand-token,.token-ghost,.card-target-token {width:clamp(28px,10.5vw,36px);min-width:clamp(28px,10.5vw,36px);height:38px;padding:4px}
   .token-strength {min-width:13px;font-size:.68rem}
