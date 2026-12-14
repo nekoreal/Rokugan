@@ -373,6 +373,8 @@ def advance(s):
         s["remaining"] = dict.fromkeys(active,SETUP_TOKENS[len(s["players"])])
         s["turn"] = s["first"] if s["first"] in active else next_player(s,s["first"],active)
         return
+    if s["stage"] == "setup" and "campaign" in s:
+        variants.award_regions(s)
     if s["stage"] == "orders":
         unicorn = next((uid for uid in active if s["players"][uid]["clan"] == "Единорог"), None)
         if unicorn and unicorn_swap_options(s, unicorn):
@@ -418,7 +420,7 @@ def advance(s):
 def start_round_play(s, active):
     s["stage"] = "orders"
     s["turn"] = s["first"] if s["first"] in active else next_player(s,s["first"],active)
-    if s.get("campaign", {}).get("original_cards") and s["round"] > 1:
+    if s.get("campaign", {}).get("original_cards"):
         candidates = upkeep_candidates(s)
         if candidates:
             s["stage"] = "upkeep"

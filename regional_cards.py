@@ -68,17 +68,13 @@ def award(state):
         if region in campaign["spent_regions"]:
             continue
         previous, owner = claimed.get(region), current.get(region)
-        if owner is not None and not state["players"][owner]["active"]:
-            owner = None
-        if previous == owner:
+        if owner is None or owner == previous or not state["players"][owner]["active"]:
             continue
         reference = f"region:{region}"
         if previous is not None:
             campaign["players"][previous]["cards"].remove(reference)
-            del claimed[region]
-        if owner is not None:
-            campaign["players"][owner]["cards"].append(reference)
-            claimed[region] = owner
+        campaign["players"][owner]["cards"].append(reference)
+        claimed[region] = owner
 
 
 def discard_key(token):

@@ -110,7 +110,7 @@ class RegionalCards(unittest.TestCase):
     def test_new_campaign_runs_five_rounds_with_initiative_and_upkeep(self):
         state = table()
         game.begin(state)
-        # Ensure a complete region exists when the first round resolves.
+        # Ensure a complete region exists when setup ends.
         state["campaign"]["region_cards"]["Краб"] = "harbor"
         for p in state["board"].values():
             if p["region"] == "Краб":
@@ -135,7 +135,7 @@ class RegionalCards(unittest.TestCase):
         self.assertEqual(len(state["history"]), 5)
         self.assertEqual(sum(event["kind"] == "initiative" for event in state["activity"]), 4)
         self.assertEqual(sum(event["kind"] == "upkeep_pass" and event["by"] == "a"
-                             for event in state["activity"]), 4)
+                             for event in state["activity"]), 5)
         self.assertTrue(game.view(state, "a")["winners"])
 
     def test_new_table_draws_one_hidden_variant_in_each_region(self):
@@ -167,6 +167,24 @@ class RegionalCards(unittest.TestCase):
         after = game.view(state, "b")["campaign"]["public_hands"]["a"]
         self.assertEqual(after["regions"], {})
 
+    def test_last_setup_claim_awards_a_card_for_first_round_upkeep(self):
+        state = table()
+        state.update(round=1, stage="setup", turn="a", first="b", remaining={"a": 1, "b": 0, "c": 0})
+        region = "Краб"
+        state["campaign"]["region_cards"][region] = "harbor"
+        target = province(state, region)
+        for key, p in state["board"].items():
+            if p["region"] == region and key != target:
+                p["owner"] = "a"
+        self.assertNotIn(region, state["campaign"]["claimed"])
+        game.move(state, "a", action(state, to=target))
+        self.assertEqual(state["campaign"]["claimed"][region], "a")
+        self.assertEqual((state["round"], state["stage"], state["turn"]), (1, "upkeep", "a"))
+        harbor = next(key for key,p in state["board"].items() if not p["coast"] and not p["special"])
+        game.move(state, "a", action(state, "region:Краб", [harbor]))
+        self.assertEqual(state["board"][harbor]["special"], "Гавань")
+        self.assertEqual((state["round"], state["stage"], state["turn"]), (1, "orders", "b"))
+
     def test_award_at_resolution_and_transfer_then_consume(self):
         state = table()
         crab = [p for p in state["board"].values() if p["region"] == "Краб"]
@@ -180,13 +198,17 @@ class RegionalCards(unittest.TestCase):
         self.assertNotIn("Краб", state["campaign"]["claimed"])
         game.resolve(state)
         self.assertEqual(state["campaign"]["claimed"]["Краб"], "a")
-        crab[0]["owner"] = None
-        game.resolve(state)
-        self.assertNotIn("region:Краб", state["campaign"]["players"]["a"]["cards"])
+        for owner in (None, "b"):
+            crab[0]["owner"] = owner
+            game.resolve(state)
+            self.assertEqual(state["campaign"]["claimed"]["Краб"], "a")
+            self.assertIn("region:Краб", state["campaign"]["players"]["a"]["cards"])
         for p in crab[:-1]:
             p["owner"] = "b"
         game.resolve(state)
         self.assertEqual(state["campaign"]["claimed"]["Краб"], "b")
+        self.assertNotIn("region:Краб", state["campaign"]["players"]["a"]["cards"])
+        self.assertEqual(state["campaign"]["players"]["b"]["cards"].count("region:Краб"), 1)
         state["turn"] = "b"
         target = next(key for key,p in state["board"].items() if not p["coast"] and not p["special"])
         game.move(state, "b", action(state, "region:Краб", [target]))
