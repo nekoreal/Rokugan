@@ -19,6 +19,11 @@ app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=Tru
                   SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=16384,
                   PERMANENT_SESSION_LIFETIME=timedelta(days=90))
 token = os.environ.get("BOT_TOKEN")
+auth_mode = os.environ.get("AUTH_MODE", "both")
+if auth_mode not in {"both", "guest", "telegram"}:
+    raise ValueError("AUTH_MODE must be both, guest, or telegram.")
+if auth_mode == "telegram" and not token:
+    raise ValueError("BOT_TOKEN is required with AUTH_MODE=telegram.")
 db_path = Path(os.environ.get("GAME_DB_PATH") or Path(app.instance_path) / "game.db")
 db_path.parent.mkdir(parents=True, exist_ok=True)
 db = create_engine(URL.create("sqlite", database=str(db_path)))
@@ -27,6 +32,13 @@ rooms = Table("rooms", meta, Column("id", Integer, primary_key=True), Column("st
 invites = Table("room_invites", meta, Column("code", String(24), primary_key=True),
                 Column("room_id", ForeignKey(rooms.c.id), nullable=False, unique=True))
 meta.create_all(db)
+
+def allowed_uid():
+    uid = session.get("uid")
+    if not uid:
+        return None
+    identity_type = "guest" if uid.startswith("guest:") else "telegram"
+    return uid if auth_mode in ("both", identity_type) else None
 
 
 @app.get("/")
@@ -43,6 +55,8 @@ def health():
 
 @app.post("/login")
 def login():
+    if auth_mode == "guest":
+        return jsonify(error="Вход через Telegram отключён."), 403
     if not token:
         abort(503)
     if not request.is_json:
@@ -73,17 +87,21 @@ def login():
 
 @app.get("/session")
 def current_session():
-    uid = session.get("uid")
-    return jsonify(name=session.get("name"), telegram=bool(uid and not uid.startswith("guest:")))
+    uid = allowed_uid()
+    return jsonify(name=session.get("name") if uid else None,
+                   telegram=bool(uid and not uid.startswith("guest:")), auth_mode=auth_mode)
 
 
 @app.post("/guest")
 def guest():
+    if auth_mode == "telegram":
+        return jsonify(error="Откройте игру в Telegram Mini App."), 403
     data = request.get_json(silent=True)
     name = data.get("name") if isinstance(data, dict) else None
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40 or not name.strip().isprintable():
         return jsonify(error="Введите имя от 1 до 40 символов."), 400
-    if "uid" not in session:
+    if not allowed_uid():
+        session.clear()
         session.permanent = True
         session["uid"] = "guest:" + secrets.token_urlsafe(24)
     if session["uid"].startswith("guest:"):
@@ -93,10 +111,11 @@ def guest():
 
 @app.post("/rooms")
 def create_room():
-    if "uid" not in session:
+    uid = allowed_uid()
+    if not uid:
         abort(401)
     code = secrets.token_urlsafe(18)
-    state = {"phase": "waiting", "players": {}, "board": {}, "host": session["uid"]}
+    state = {"phase": "waiting", "players": {}, "board": {}, "host": uid}
     with db.begin() as conn:
         room_id = conn.execute(rooms.insert().values(state=state)).inserted_primary_key[0]
         conn.execute(invites.insert().values(code=code, room_id=room_id))
@@ -105,11 +124,11 @@ def create_room():
 
 @app.post("/table")
 def table():
-    if "uid" not in session:
+    uid = allowed_uid()
+    if not uid:
         abort(401)
     if not request.is_json or not isinstance(request.json, dict):
         abort(400)
-    uid = session["uid"]
     now = int(time.time())
     data = request.json
     code = data.get("room")

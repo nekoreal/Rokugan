@@ -2083,10 +2083,10 @@ async function enter() {
   if (entering || signedIn) return;
   entering = true;
   try {
-    let {name,telegram} = await request("/session");
+    let {name,telegram,auth_mode:authMode} = await request("/session");
     const app = window.Telegram?.WebApp;
     app?.ready();
-    if (!telegram && app?.initData) {
+    if (authMode!=="guest" && !telegram && app?.initData) {
       try {
         await request("/login",{initData:app.initData});
         ({name}=await request("/session"));
@@ -2098,6 +2098,8 @@ async function enter() {
     }
     if (name) {
       showLobby(name);
+    } else if (authMode==="telegram") {
+      el("status").textContent = "Для входа откройте игру из меню бота в Telegram.";
     } else {
       el("status").textContent = room ? "Введите имя, чтобы открыть комнату." : "Введите имя, чтобы создать комнату.";
       el("guest").hidden = false;

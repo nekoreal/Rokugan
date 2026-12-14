@@ -2,6 +2,7 @@ services:
   game:
     build: .
     environment:
+      AUTH_MODE: ${AUTH_MODE:-both}
       BOT_TOKEN: ${BOT_TOKEN:-}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     ports:

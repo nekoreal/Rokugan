@@ -13,7 +13,7 @@
 ## Запуск через Docker
 
 1. Скопируйте `example.env` в `.env` рядом с `compose.yaml`. Если `.env` уже существует, используйте текущий файл.
-2. Задайте `SECRET_KEY` результатом команды `python -c "import secrets; print(secrets.token_hex(32))"`. Храните это значение между запусками, чтобы сессии игроков сохранялись. Для входа через Telegram задайте в `BOT_TOKEN` токен от @BotFather. Для игры в обычном браузере оставьте `BOT_TOKEN` пустым.
+2. Задайте `SECRET_KEY` результатом команды `python -c "import secrets; print(secrets.token_hex(32))"`. Храните это значение между запусками, чтобы сессии игроков сохранялись. Выберите `AUTH_MODE=both` для входа по имени и через Telegram, `AUTH_MODE=guest` для входа только по имени или `AUTH_MODE=telegram` для входа только через Telegram Mini App. Для входа через Telegram задайте в `BOT_TOKEN` токен от @BotFather.
 3. Из папки проекта выполните `docker compose --env-file .env up -d --build`. Waitress слушает порт 8000, опубликованный на loopback сервера.
 4. Направьте публичный HTTPS-домен через ваш обратный прокси на `127.0.0.1:8000`. Откройте сайт и создайте комнату. Если настроен бот, тот же URL можно указать в @BotFather для Main Mini App.
 
