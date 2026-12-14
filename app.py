@@ -19,6 +19,9 @@ app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=Tru
                   SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=16384,
                   PERMANENT_SESSION_LIFETIME=timedelta(days=90))
 token = os.environ.get("BOT_TOKEN")
+bot_username = os.environ.get("BOT_USERNAME", "")
+if bot_username and not re.fullmatch(r"[A-Za-z0-9_]{5,32}", bot_username):
+    raise ValueError("BOT_USERNAME must be a Telegram bot username without @.")
 auth_mode = os.environ.get("AUTH_MODE", "both")
 if auth_mode not in {"both", "guest", "telegram"}:
     raise ValueError("AUTH_MODE must be both, guest, or telegram.")
@@ -43,7 +46,7 @@ def allowed_uid():
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", telegram_bot=bot_username if token and auth_mode != "guest" else "")
 
 
 @app.get("/healthz")
@@ -53,36 +56,70 @@ def health():
     return jsonify(ok=True)
 
 
-@app.post("/login")
-def login():
+def telegram_login_allowed():
     if auth_mode == "guest":
         return jsonify(error="Вход через Telegram отключён."), 403
     if not token:
         abort(503)
     if not request.is_json:
         abort(415)
-    try:
-        pairs = parse_qsl(request.json["initData"], strict_parsing=True)
-        data = dict(pairs)
-        if len(data) != len(pairs):
-            abort(403)
-        signature = data.pop("hash")
-        check = "\n".join(f"{key}={data[key]}" for key in sorted(data))
-        secret = hmac.digest(b"WebAppData", token.encode(), "sha256")
-        expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, signature) or not -30 <= time.time()-int(data["auth_date"]) <= 300:
-            abort(403)
-        user = json.loads(data["user"])
-        uid, name = str(int(user["id"])), str(user["first_name"])[:80]
-        avatar = user.get("photo_url")
-    except (ValueError, KeyError, TypeError, AttributeError):
+    if not isinstance(request.json, dict):
         abort(403)
+
+
+def verify_telegram_signature(data, secret_key):
+    signature = data.pop("hash")
+    if not isinstance(signature, str) or not re.fullmatch(r"[a-f0-9]{64}", signature):
+        abort(403)
+    if any(type(value) not in (str, int) or "\n" in str(value) or "\r" in str(value) for value in data.values()):
+        abort(403)
+    check = "\n".join(f"{key}={data[key]}" for key in sorted(data))
+    expected = hmac.new(secret_key, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature) or not -30 <= time.time()-int(data["auth_date"]) <= 300:
+        abort(403)
+
+
+def telegram_session(user):
+    uid, name = str(int(user["id"])), str(user["first_name"])[:80]
+    avatar = user.get("photo_url")
     session.clear()
     session.permanent = True
     session.update(uid=uid, name=name)
     if isinstance(avatar, str) and avatar.startswith("https://") and len(avatar) <= 512:
         session["avatar"] = avatar
     return jsonify(ok=True)
+
+
+@app.post("/login")
+def login():
+    blocked = telegram_login_allowed()
+    if blocked:
+        return blocked
+    try:
+        pairs = parse_qsl(request.json["initData"], strict_parsing=True)
+        data = dict(pairs)
+        if len(data) != len(pairs):
+            abort(403)
+        secret = hmac.digest(b"WebAppData", token.encode(), "sha256")
+        verify_telegram_signature(data, secret)
+        return telegram_session(json.loads(data["user"]))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        abort(403)
+
+
+@app.post("/login/widget")
+def login_widget():
+    blocked = telegram_login_allowed()
+    if blocked:
+        return blocked
+    if not bot_username:
+        abort(503)
+    try:
+        data = dict(request.json)
+        verify_telegram_signature(data, hashlib.sha256(token.encode()).digest())
+        return telegram_session(data)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        abort(403)
 
 
 @app.get("/session")

@@ -2011,6 +2011,8 @@ function showLobby(name) {
   if (signedIn) return;
   signedIn = true;
   el("guest").hidden = true;
+  const widget = el("telegram-login");
+  if (widget) widget.hidden = true;
   if (!room) {
     el("status").textContent = "Вы вошли как "+name;
     el("lobby").hidden = false;
@@ -2079,6 +2081,36 @@ el("guest").onsubmit = async event => {
   } finally {submit.disabled=false;}
 };
 
+function showTelegramLogin() {
+  const widget = el("telegram-login");
+  if (!widget) return false;
+  widget.hidden = false;
+  if (widget.childElementCount) return true;
+  window.rokuganTelegramLogin = async user => {
+    try {
+      await request("/login/widget",user);
+      const {name} = await request("/session");
+      if (!name) throw new Error("Браузер не сохранил сессию Telegram.");
+      el("error").textContent = "";
+      showLobby(name);
+    } catch (error) {
+      el("error").textContent = error.status===403 ? "Не удалось подтвердить вход через Telegram. Попробуйте войти снова." : error.message;
+    }
+  };
+  const script = document.createElement("script");
+  script.src = "https://telegram.org/js/telegram-widget.js?22";
+  script.async = true;
+  script.dataset.telegramLogin = widget.dataset.bot;
+  script.dataset.size = "large";
+  script.dataset.lang = "ru";
+  script.dataset.onauth = "rokuganTelegramLogin(user)";
+  script.addEventListener("error",()=>{
+    el("error").textContent = "Не удалось загрузить кнопку входа. Игру также можно открыть из меню бота в Telegram.";
+  });
+  widget.append(script);
+  return true;
+}
+
 async function enter() {
   if (entering || signedIn) return;
   entering = true;
@@ -2098,11 +2130,16 @@ async function enter() {
     }
     if (name) {
       showLobby(name);
-    } else if (authMode==="telegram") {
-      el("status").textContent = "Для входа откройте игру из меню бота в Telegram.";
     } else {
-      el("status").textContent = room ? "Введите имя, чтобы открыть комнату." : "Введите имя, чтобы создать комнату.";
-      el("guest").hidden = false;
+      const widget = authMode!=="guest" && !app?.initData && showTelegramLogin();
+      if (authMode==="telegram") {
+        el("status").textContent = widget ? "Войдите через Telegram, чтобы продолжить."
+          : "Для входа откройте игру из меню бота в Telegram.";
+      } else {
+        el("status").textContent = widget ? "Войдите через Telegram или введите имя."
+          : room ? "Введите имя, чтобы открыть комнату." : "Введите имя, чтобы создать комнату.";
+        el("guest").hidden = false;
+      }
     }
   } catch (e) {
     el("status").textContent = "Не удалось подключиться.";

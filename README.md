@@ -17,7 +17,7 @@
 3. Из папки проекта выполните `docker compose --env-file .env up -d --build`. Waitress слушает порт 8000, опубликованный на loopback сервера.
 4. Направьте публичный HTTPS-домен через ваш обратный прокси на `127.0.0.1:8000`. Откройте сайт и создайте комнату. Если настроен бот, тот же URL можно указать в @BotFather для Main Mini App.
 
-Сервер проверяет подпись Telegram и время выдачи initData. Для сессии используется защищённая cookie. [Документация Telegram](https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app)
+Сервер проверяет подпись Telegram и срок действия данных входа. Чтобы добавить кнопку Telegram в обычном браузере, укажите в `BOT_USERNAME` имя бота без `@` и привяжите HTTPS-домен сайта к этому боту через `/setdomain` в @BotFather. И браузер, и Mini App используют один аккаунт Telegram. [Документация Telegram](https://core.telegram.org/widgets/login/)
 
 ### Развёртывание рядом с CrossDaun
 

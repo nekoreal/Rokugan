@@ -11,6 +11,7 @@ button,a {font:inherit;background:#31594d;color:white;border:0;border-radius:4px
 input {font:inherit;border:1px solid #aeb8a9;background:#fffdf6;color:inherit;border-radius:4px;padding:7px;max-width:100%}
 #invite-link {width:min(100%,38rem)}
 #room-info a {display:inline-block}
+#telegram-login {min-height:40px;margin:12px 0}
 .game-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,325px);gap:clamp(12px,2vw,25px)}
 .game-layout #table {grid-column:2}
 .game-layout #table {position:sticky;top:8px;align-self:start;max-height:calc(100dvh - 24px);overflow:auto}

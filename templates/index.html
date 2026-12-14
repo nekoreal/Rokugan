@@ -14,6 +14,9 @@
 <header>Настольная стратегия</header>
 <h1>Игровой стол</h1>
 <p id="status" role="status">Подключение…</p>
+{% if telegram_bot %}
+<div id="telegram-login" data-bot="{{ telegram_bot }}" hidden></div>
+{% endif %}
 <form id="guest" hidden>
   <label for="guest-name">Ваше имя</label>
   <input id="guest-name" name="name" autocomplete="nickname" required maxlength="40">

@@ -4,6 +4,7 @@ services:
     environment:
       AUTH_MODE: ${AUTH_MODE:-both}
       BOT_TOKEN: ${BOT_TOKEN:-}
+      BOT_USERNAME: ${BOT_USERNAME:-}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     ports:
       - "127.0.0.1:8000:8000"
